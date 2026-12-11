@@ -15,6 +15,7 @@ every command and its real output, including the parts that trip people up.
 |---|---|
 | [`walkthroughs/`](walkthroughs/README.md) | Step-by-step tutorials with captured output |
 | [`scripts/share-usb-network.sh`](scripts/share-usb-network.sh) | One command to get the board online through your Linux PC's USB link |
+| [`voice-dac/`](voice-dac/) | The offline voice assistant from walkthrough 3: speech to a DAC voltage over I2C |
 
 ## Tested with
 
@@ -58,6 +59,7 @@ those can only be reported through the
 | <a id="k4"></a>K4 | Voice demos: the `default` audio input hangs with the Sense add-on's mics | Examples (demo READMEs), possibly the image's ALSA config | Pick the `klamath-asoc … (plughw:0,2)` input (device 2) | [#15](https://github.com/synaptics-astra-demos/sl2610-examples/issues/15) |
 | <a id="k5"></a>K5 | `--rotate 180` in the Sensor HAT camera command turns the picture upside down | Examples (object_detection, face_id READMEs) | Leave `--rotate` off | [#15](https://github.com/synaptics-astra-demos/sl2610-examples/issues/15) |
 | <a id="k6"></a>K6 | The 20-pin header's I2C (SM_TW0) is disabled in the device tree | SDK image | Device-tree overlay | Not reported; may be intentional |
+| <a id="k7"></a>K7 | Programs started with `adb shell` inherit adbd's `oom_score_adj` of -950. If one runs out of memory, the kernel kills about 20 system services first (Wi-Fi, time sync, logging) and the board drops off the network. | SDK image (adbd service) | Write `0` to `/proc/self/oom_score_adj` before starting (walkthrough 3's `assistant.py` does) | Not yet |
 | <a id="k7"></a>K7 | `root` has no password, so SSH over Wi-Fi is open to your network | SDK image | `passwd` on the board | Not reported; usual for dev images |
 
 ## License

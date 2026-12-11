@@ -443,6 +443,6 @@ From both walkthroughs:
 | Bus | Where | What's on it |
 |---|---|---|
 | `i2c-1` | mikroBUS (SM_TW1) | Power-management chip at 0x60 |
-| `i2c-2` | Qwiic J8 (TW2), probably | Empty until you plug something in. Confirm with `i2cdetect -y -r 2`. |
+| `i2c-2` | Qwiic J8 (TW2), confirmed in [walkthrough 3](03-voice-dac.md#step-2--find-the-dacs) | Empty until you plug something in. Confirm with `i2cdetect -y -r 2`. |
 | `i2c-3` | Camera / display | ov5647 at 0x36, an unidentified device at 0x0c; touch (0x38) and 7" panel (0x45) when a display is attached |
 | none | 20-pin header I2C (SM_TW0) | Disabled in the stock device tree |
