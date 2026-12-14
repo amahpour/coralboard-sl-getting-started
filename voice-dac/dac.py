@@ -1,13 +1,16 @@
-"""Two DAC7578s on the Coralboard's Qwiic port (i2c-2), and the tool dispatcher.
+"""A DAC7578 on the Coralboard's Qwiic port (i2c-2), and the tool dispatcher.
 
-DAC A at 0x4C drives channels 0-7, DAC B at 0x47 drives channels 8-15.
-Change ADDRS to match what `i2cdetect -y -r 2` shows for your breakouts.
+One breakout at 0x4C drives channels 0-7. Channels past the last DAC are refused.
+For a second breakout, set its ADDR0 pad to another address (0x48 or 0x4A) and
+add it to ADDRS; it then drives channels 8-15. Never add 0x47: that is the
+DAC7578 broadcast address, so i2cdetect shows it too, but it is the same chip.
 VCC = VREF = the Qwiic 3.3 V rail. Writes use command 0011 (write and update channel n).
 """
 import subprocess
 
 BUS = 2
-ADDRS = (0x4C, 0x47)
+ADDRS = (0x4C,)
+CHANNELS = 8 * len(ADDRS)
 VREF = 3.3
 MAX_VOLTS = 3.2  # safety limit: anything above is refused, not clipped
 
@@ -38,8 +41,8 @@ def set_channel_voltage(channel, volts=None, millivolts=None):
         v = float(volts) if volts is not None else float(millivolts) / 1000.0
     except (TypeError, ValueError):
         return {"ok": False, "error": f"bad arguments channel={channel!r} volts={volts!r}"}
-    if not 0 <= ch <= 15:
-        return {"ok": False, "error": f"channel {ch} out of range 0-15"}
+    if not 0 <= ch < CHANNELS:
+        return {"ok": False, "error": f"channel {ch} refused: this bench has channels 0-{CHANNELS - 1}"}
     if not 0 <= v <= MAX_VOLTS:
         return {"ok": False, "error": f"{v:.3f} V refused: outside 0-{MAX_VOLTS} V"}
     code = round(v / VREF * 4095)
@@ -53,8 +56,8 @@ def get_channel_voltage(channel):
         ch = int(float(channel))
     except (TypeError, ValueError):
         return {"ok": False, "error": f"bad channel {channel!r}"}
-    if not 0 <= ch <= 15:
-        return {"ok": False, "error": f"channel {ch} out of range 0-15"}
+    if not 0 <= ch < CHANNELS:
+        return {"ok": False, "error": f"channel {ch} refused: this bench has channels 0-{CHANNELS - 1}"}
     code = read_code(ch)
     return {"ok": True, "channel": ch, "volts": round(code * VREF / 4095, 3), "code": code}
 

@@ -24,10 +24,8 @@ outputs are trimmed where marked with `…`. Each command says where it runs:
 **You need:** a board that finished [walkthrough 2](02-full-kit.md) (the Sense
 add-on's mics working), this repository cloned on your PC, plus:
 
-- Two DAC7578 breakouts with Qwiic / STEMMA QT connectors, at two different
-  I2C addresses (8 channels each, 16 in total). One is enough to follow along.
-- Two Qwiic / STEMMA QT cables: board to the first DAC, first DAC to the
-  second.
+- A DAC7578 breakout with a Qwiic / STEMMA QT connector (8 output channels).
+- A Qwiic / STEMMA QT cable.
 - A scope or multimeter to watch the outputs. Optional, but it's the fun part.
 
 ---
@@ -40,35 +38,24 @@ add-on's mics working), this repository cloned on your PC, plus:
 adb shell poweroff
 ```
 
-Then daisy-chain the DACs off the board's Qwiic connector (J8):
+Then plug the DAC into the board's Qwiic connector (J8):
 
-```
- Coralboard SL                DAC7578 "A"                 DAC7578 "B"
- ┌──────────────┐  Qwiic     ┌──────────────┐  Qwiic     ┌──────────────┐
- │ J8 (Qwiic)   ├───────────►│ in       out ├───────────►│ in           │
- │ 3.3 V · SDA  │            │ addr 0x4C    │            │ addr 0x47    │
- │ SCL · GND    │            │ OUT0 ── scope CH1         │ channels     │
- └──────────────┘            │ OUT1 ── scope CH2         │ 8–15         │
-                             │ GND ─── probe grounds     │              │
-                             │ channels 0–7 │            │              │
-                             └──────────────┘            └──────────────┘
-```
+![Coralboard J8 to the DAC7578 by Qwiic cable; DAC OUT0 and OUT1 to scope CH1 and CH2, DAC GND to the probe grounds](images/03-wiring.svg)
 
 | Wire | From | To |
 |---|---|---|
-| Qwiic cable | Board J8 | DAC A, either Qwiic port |
-| Qwiic cable | DAC A, other Qwiic port | DAC B |
-| Scope CH1 | DAC A OUT0 (channel 0) | ground clip on DAC GND |
-| Scope CH2 | DAC A OUT1 (channel 1) | ground clip on DAC GND |
+| Qwiic cable | Board J8 | DAC, either Qwiic port |
+| Scope CH1 | DAC OUT0 (channel 0) | ground clip on DAC GND |
+| Scope CH2 | DAC OUT1 (channel 1) | ground clip on DAC GND |
 
-The Qwiic cable carries 3.3 V, and the DACs use it as their reference, so an
+The Qwiic cable carries 3.3 V, and the DAC uses it as its reference, so an
 output can swing from 0 to 3.3 V. The code refuses anything over 3.2 V.
 
 Plug USB-C back in and wait for the red heartbeat.
 
 ---
 
-## Step 2 — Find the DACs
+## Step 2 — Find the DAC
 
 Walkthrough 2 guessed the Qwiic connector was `i2c-2`. Now there's something
 on it to prove it.
@@ -91,8 +78,10 @@ adb shell i2cdetect -y -r 2
 70: -- -- -- -- -- -- -- --
 ```
 
-Two DACs: 0x4C and 0x47. Yours may differ, since the address depends on how
-each breakout is strapped. Note what you see: the code in step 4 has to match.
+One DAC, two addresses. 0x4C is the DAC itself; yours may be 0x48 or 0x4A,
+depending on how its ADDR0 pad is set. 0x47 is the DAC7578's broadcast
+address, which every DAC7578 also answers, so it is the same chip, not a
+second one. Note the other address: the code in step 4 has to match.
 
 ---
 
@@ -124,9 +113,10 @@ within 20–50 mV from 0 V to 3.2 V.
 adb shell 'i2ctransfer -y 2 w3@0x4c 0x30 0x00 0x00'
 ```
 
-If your DACs answered at other addresses, edit `ADDRS` near the top of
-[`voice-dac/dac.py`](../voice-dac/dac.py) now. The first address drives channels
-0–7, the second 8–15.
+If your DAC answered at another address, edit `ADDRS` near the top of
+[`voice-dac/dac.py`](../voice-dac/dac.py) now. With one DAC the assistant
+drives channels 0–7 and refuses 8–15. A second breakout, set to a different
+address and added to `ADDRS`, adds channels 8–15.
 
 ---
 
@@ -168,7 +158,7 @@ crawled at 70 KB/s on a weak signal.
 
 ## Step 5 — Type a command first
 
-`--text` skips the microphone, so you can check the model and the DACs on
+`--text` skips the microphone, so you can check the model and the DAC on
 their own.
 
 **PC:**
@@ -326,6 +316,11 @@ The CPU version wins here, and the NPU stays free for Moonshine.
   time, they take 10 seconds; [`llm.py`](../voice-dac/llm.py) evaluates them
   once at start-up and snapshots the result, which brings each command down
   to its own ~15 tokens.
+- **0x47 is not a second DAC.** It is the DAC7578's broadcast address, and
+  every DAC7578 answers it. Writing "channel 12" there would really move
+  channel 4 of the one chip you have, so `dac.py` only uses the addresses in
+  `ADDRS`. The model's instructions still offer channels 0–15, so with one DAC
+  a request for channel 8–15 is refused at the range check, not at the model.
 - **Memory.** `llama-cpp-python` keeps a float for every word in the model's
   262,000-word vocabulary for each token in a batch. At its default batch of
   512 that's 512 MB, too much next to everything else in 2 GB. `llm.py` uses
