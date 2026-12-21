@@ -16,6 +16,7 @@ every command and its real output, including the parts that trip people up.
 | [`walkthroughs/`](walkthroughs/README.md) | Step-by-step tutorials with captured output |
 | [`scripts/share-usb-network.sh`](scripts/share-usb-network.sh) | One command to get the board online through your Linux PC's USB link |
 | [`voice-dac/`](voice-dac/) | The offline voice assistant from walkthrough 3: speech to a DAC voltage over I2C |
+| [`ask-the-board/`](ask-the-board/) | The board's built-in manual from walkthrough 4: type a question or a request, and it answers or runs a demo |
 
 ## Tested with
 

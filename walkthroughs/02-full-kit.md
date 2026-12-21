@@ -302,8 +302,17 @@ Two things that differ from the example's README:
   background (with `&`), it ignores Ctrl+C and the saved video is never
   finished (`moov atom not found` when you try to play it).
 
-Expect a dim, greenish picture in ordinary room light: the sensor runs with
-auto exposure but no white balance. More light helps the detections too.
+If the picture is dark and greenish, that's normal: after every boot the camera
+starts with its automatic exposure, gain and white balance off.
+
+**Board:** turn all three on before you start the demo (for `auto_exposure`, 0
+means automatic):
+
+```bash
+v4l2-ctl -d /dev/v4l-subdev2 --set-ctrl auto_exposure=0,gain_automatic=1,white_balance_automatic=1
+```
+
+More light helps the detections too.
 
 ---
 
