@@ -242,7 +242,7 @@ def _history(hist):
 def ask(text, model_key, hist, search, confirm, say=print):
     """Send one request to the cloud and run its tool calls on the board. Returns the reply text."""
     model, effort, label = MODELS[model_key]
-    t0 = time.time()
+    t0 = time.perf_counter()
     red = _redactor()
     snap = f"- {actions.status('')}\n- {actions.read_dac('')}"
     cards = search(text)
@@ -326,7 +326,7 @@ def ask(text, model_key, hist, search, confirm, say=print):
         reply = f"The cloud returned an error ({e.status_code}): {e.message}"
     except sdk.APIConnectionError:
         reply = "Couldn't reach the cloud. Is the board online?"
-    dt = time.time() - t0
+    dt = time.perf_counter() - t0
     short = served.replace("claude-", "").replace("-5-5", "-5.5")
     stats = (f"  [cloud {short} | {calls} call{'s' * (calls != 1)}, {len(log['steps'])} tool{'s' * (len(log['steps']) != 1)} | "
              f"in {(use['i'] + use['cw'] + use['cr']) / 1000:.1f}k ({use['cr'] / 1000:.1f}k cached), out {use['o'] / 1000:.1f}k | "

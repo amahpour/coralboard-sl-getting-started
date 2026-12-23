@@ -16,9 +16,9 @@ def _num(tok):
 
 
 def _run(cmd, cwd, timeout):
-    t0 = time.time()
+    t0 = time.perf_counter()
     p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
-    return p.stdout + p.stderr, time.time() - t0
+    return p.stdout + p.stderr, time.perf_counter() - t0
 
 
 def _sample(text):

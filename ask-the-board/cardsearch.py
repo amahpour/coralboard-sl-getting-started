@@ -13,18 +13,27 @@ class CardIndex:
     def __init__(self, sources, emb):
         """sources: [(cards.jsonl path, key prefix)], emb: {key: vector}. Cards with sec "NONE" are
         "not covered" cards. A key "<prefix>:<id>:doc:<j>" must exist for every phrasing j."""
-        self.cards, rows, owner = [], [], []
+        self.cards, rows, owner, self.phrasing = [], [], [], []
         for path, prefix in sources:
             for c in map(json.loads, (l for l in open(path) if l.strip())):
                 ci = len(self.cards); self.cards.append(c)
-                for j in range(len(c["q"])):
-                    rows.append(emb[f"{prefix}:{c['id']}:doc:{j}"]); owner.append(ci)
+                for j, q in enumerate(c["q"]):
+                    rows.append(emb[f"{prefix}:{c['id']}:doc:{j}"]); owner.append(ci); self.phrasing.append(q)
         self.D = np.stack(rows).astype(np.float32); self.owner = np.array(owner)
         self.none = np.array([c["sec"] == "NONE" for c in self.cards])
         self.act = np.array([c["sec"] == "ACTION" for c in self.cards])
 
     def scores(self, v):
         s = np.full(len(self.cards), -1.0); np.maximum.at(s, self.owner, self.D @ v); return s
+
+    def closest(self, v, k=4):
+        """The k best cards for a message: [(score, card, the phrasing that matched)]."""
+        s = self.D @ v; best = {}
+        for i in np.argsort(-s):
+            best.setdefault(self.owner[i], (float(s[i]), self.cards[self.owner[i]], self.phrasing[i]))
+            if len(best) == k:
+                break
+        return list(best.values())
 
     def answer(self, v, t=0.74, none_margin=0.03, delta=0.0, act_margin=0.0, text=None, k_kw=None, k_strong=None):
         """Returns (reply, info). info["why"] == "action" means: run info["card"]["action"]; reply is None."""

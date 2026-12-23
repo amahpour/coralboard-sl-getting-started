@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Embed texts with EmbeddingGemma-2 on the NPU, text body S=128 only (the only text bucket
-downloaded). Input JSONL rows: {"key", "text", "prompt"} where prompt is a preprocess.PROMPTS
-name, or {"key", "text", "title"} for a document ("title: <title> | text: <text>").
+downloaded).
+
+Usage: python embed.py my_cards.jsonl my_cards.npz
+
+The input is a card file (rows with "q" and "a"), or JSONL rows {"key", "text", "prompt"} where
+prompt is a preprocess.PROMPTS name, or {"key", "text", "title"} for a document.
 Output .npz: keys, emb [N, 768] float32, ntok, truncated."""
-import argparse, json, sys, time
+import argparse, json, os, sys, time
 sys.path.insert(0, "/home/root/sl2610-examples/app_utils/torq_examples/EmbeddingGemma-2/src")
 import numpy as np
 import preprocess as pp
@@ -45,12 +49,22 @@ def load():
     return eg
 
 
-def ids_for(eg, r):
+def card_rows(cards, prefix):
+    """One document per phrasing: the question together with the card's answer."""
+    title = {"NONE": "none", "ACTION": "board action"}
+    return [{"key": f"{prefix}:{c['id']}:doc:{j}", "text": f"{q} {c['a']}", "title": title.get(c["sec"], c["sec"])}
+            for c in cards for j, q in enumerate(c["q"])]
+
+
+def text_for(r):
+    """What the model reads: the text behind the label EmbeddingGemma expects for a document or a question."""
     if "title" in r:
-        text = f"title: {r['title'] or 'none'} | text: {r['text']}"
-    else:
-        text = pp.PROMPTS[r["prompt"]] + r["text"] if r.get("prompt") else r["text"]
-    ids = pp.text_ids(eg.tokenizer, text, None)
+        return f"title: {r['title'] or 'none'} | text: {r['text']}"
+    return pp.PROMPTS[r["prompt"]] + r["text"] if r.get("prompt") else r["text"]
+
+
+def ids_for(eg, r):
+    ids = pp.text_ids(eg.tokenizer, text_for(r), None)
     if len(ids) > 128:
         return ids[:127] + ids[-1:], len(ids)
     return ids, len(ids)
@@ -59,9 +73,12 @@ def ids_for(eg, r):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("inp"); ap.add_argument("out")
+    ap.add_argument("--prefix", help="start of the keys for a card file (default: the file's name)")
     a = ap.parse_args()
-    t = time.time(); eg = load(); load_s = time.time() - t
     rows = [json.loads(l) for l in open(a.inp) if l.strip()]
+    if "q" in rows[0]:
+        rows = card_rows(rows, a.prefix or os.path.basename(a.inp).split(".")[0])
+    t = time.perf_counter(); eg = load(); load_s = time.perf_counter() - t
     embs, ntok, trunc, ms = [], [], [], []
     for r in rows:
         ids, n = ids_for(eg, r)

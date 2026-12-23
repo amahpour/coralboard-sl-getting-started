@@ -5,6 +5,10 @@ manual: type a question about it and it answers, or ask it to do something and
 it runs its own demo. It says "the manual doesn't cover that" instead of
 making something up, and nothing leaves the board.
 
+No LLM writes the answers. A small model on the NPU finds the right one in the
+manual, and the chat quotes it. Steps 1 to 6 are the demo; steps 7 to 9 show how
+it works and how it was made.
+
 ```mermaid
 flowchart LR
     T[You type] --> E[EmbeddingGemma<br/>turns it into numbers · NPU · 0.4 s]
@@ -15,11 +19,12 @@ flowchart LR
     R --> D[Run it: status, classify,<br/>detect, set or read the DAC]
 ```
 
-Every block of output is real, captured on 2026-12-21. Long outputs are
-trimmed where marked with `…`. Each command says where it runs: **PC** is your
-Linux machine, **board** is a shell on the Coralboard.
+Every block of output is real, captured on the board on 2026-12-21 and
+2026-12-23. Long outputs are trimmed where marked with `…`.
+Each command says where it runs: **PC** is your Linux machine, **board** is a
+shell on the Coralboard.
 
-**Time:** about 20 minutes.
+**Time:** about 30 minutes.
 **You need:** a board that finished [walkthrough 2](02-full-kit.md) (camera and
 object detection) and [walkthrough 3](03-voice-dac.md) (the DAC7578 on
 `i2c-2`). The DAC steps are optional.
@@ -33,7 +38,7 @@ The code is in [`ask-the-board/`](../ask-the-board/):
 | File | What it does |
 |---|---|
 | [`chat3.py`](../ask-the-board/chat3.py) | The chat you type into |
-| [`embed.py`](../ask-the-board/embed.py) | Turns text into numbers with EmbeddingGemma on the NPU |
+| [`embed.py`](../ask-the-board/embed.py) | Turns text into numbers with EmbeddingGemma on the NPU: your messages, and new cards (step 9) |
 | [`cardsearch.py`](../ask-the-board/cardsearch.py) | Finds the closest card, then quotes it, says "not covered", or runs an action |
 | [`actions.py`](../ask-the-board/actions.py) | The five things it can do: status, classify, detect, set the DAC, read the DAC |
 | [`cloud.py`](../ask-the-board/cloud.py) | The optional "ask the cloud" (see step 2) |
@@ -43,8 +48,8 @@ It reuses what's already on the board: the Python environment and the picture
 demos from walkthroughs 1 and 2, and `dac.py` from walkthrough 3.
 
 **PC:** from this repository, download the search model (466 MB). It's Google's
-EmbeddingGemma 2, built for this NPU by Synaptics. The long number pins the
-version the cards were made with:
+EmbeddingGemma 2, built for this NPU by Synaptics; step 8 says what each file
+is. The long number pins the version the cards were made with:
 
 ```bash
 mkdir -p ask-the-board/model && for f in config.json embeddinggemma2_manifest.json tokenizer.json token_embeddings.npy text_body_s128.vmfb; do curl -L --fail -o ask-the-board/model/$f https://huggingface.co/Synaptics/Google-EmbeddingGemma-2/resolve/3d0c57170cef5962f13701fb7380e70e5275997e/$f; done
@@ -72,7 +77,7 @@ adb push ask-the-board/*.py ask-the-board/*.jsonl ask-the-board/*.npz /home/root
 
 ```
 …
-13 files pushed, 0 skipped. 2.8 MB/s (4759643 bytes in 1.602s)
+13 files pushed, 0 skipped. 26.0 MB/s (4763507 bytes in 0.175s)
 ```
 
 ---
@@ -93,7 +98,8 @@ echo 0 > /proc/self/oom_score_adj
 cd /home/root/coral-manual/v2 && /home/root/sl2610-examples/.venv/bin/python chat3.py
 ```
 
-It loads the search model onto the NPU, which takes about 11 seconds:
+It loads the search model onto the NPU, which takes about 11 seconds the first
+time after a boot and about 6 after that:
 
 ```
 …
@@ -154,7 +160,7 @@ The manual doesn't cover that.
 My manual doesn't cover running Android or Windows on the board.
 ```
 
-It has 151 cards for questions the manual doesn't answer, so it can say so
+It has 167 cards for questions the manual doesn't answer, so it can say so
 instead of quoting the nearest fact.
 
 It isn't perfect. Two ways of asking the same thing:
@@ -258,10 +264,215 @@ board's I2C pins.
 
 ---
 
+## Step 7 — Look inside an answer
+
+The model on the NPU is an **embedding model**. It can't write a word. It reads
+a text and gives back 768 numbers, called an embedding, and texts that mean
+similar things get similar numbers. We ran it once over every card and saved the
+numbers. When you type a message, it does the same to your message, and the chat
+picks the card whose numbers are closest:
+
+```mermaid
+flowchart LR
+    subgraph each [Every message]
+        T[You type] --> E2[EmbeddingGemma<br/>on the NPU] --> V[768 numbers] --> S{Which card<br/>is closest?}
+    end
+    subgraph once [Once, ahead of time]
+        C[468 cards,<br/>1,459 ways to ask] --> E1[EmbeddingGemma<br/>on the NPU] --> F[768 numbers each,<br/>saved in .npz files]
+    end
+    F --> S
+```
+
+To watch it work, leave the chat with Ctrl-D and start it again with
+`--explain`:
+
+**Board:**
+
+```bash
+/home/root/sl2610-examples/.venv/bin/python chat3.py --explain
+```
+
+```
+…
+  NPU      text_body_s128.vmfb, 165 MB, loaded in 5.9s
+  CPU      token_embeddings.npy, 268 MB: 512 numbers for each of 262,144 tokens
+  cards    468 cards, 1,459 phrasings, 768 numbers each
+Ready in 6.0s. Ask about the Coralboard, or ask it to do something; start with "ask the cloud" to ask Claude. Ctrl-D quits.
+
+> What's the root password?
+  text     task: search result | query: What's the root password?
+  tokens   16 of 128: <bos> task : ▁search ▁result ▁| ▁query : ▁What ' s ▁the ▁root ▁password ? <eos>
+  NPU      128 x 512 numbers in, 128 x 768 out, 417 ms
+  vector   768 numbers: -0.013 +0.025 +0.025 -0.035 -0.013 +0.033 ...
+  closest  0.778 fact: How do I set a root password?
+           0.761 fact: What user do I log in as?
+           0.760 fact: adb shell
+           0.748 not covered: How do I set up a non-root account for safety?
+  rule     best fact 0.778, best "not covered" 0.748: quote the fact, and the next one, within 0.02 of it
+Root on the Coralboard SL has no password, so set one with `passwd`. You log in to the Coralboard SL as `root`, with no password.
+```
+
+| Line | What happens | Where |
+|---|---|---|
+| `text` | The chat puts a label in front. The model expects one label on questions and another on documents | CPU |
+| `tokens` | The text is cut into pieces from a fixed list of 262,144, and each piece is swapped for its 512 numbers from a table. `▁` is a space; `<bos>` and `<eos>` mark the start and the end | CPU |
+| `NPU` | 24 layers work on all the pieces together, so each one picks up meaning from the words around it. There are always 128 places; the empty ones are ignored | NPU |
+| `vector` | The pieces are averaged into one list of 768 numbers and scaled to length 1 | CPU |
+| `closest` | That list is compared with each of the 1,459 saved ones: multiply number by number and add it all up (a dot product). The higher the score, the closer the meaning; 1 is a perfect match. All of them together take about 7 ms | CPU |
+| `rule` | Plain code decides. Best score under 0.74: "I don't know". A "not covered" card has to beat the best fact by 0.07. A second fact within 0.02 of the best is quoted too | CPU |
+
+It also shows why step 4's question about the NPU went wrong:
+
+```
+> How powerful is your NPU?
+  …
+  closest  0.867 not covered: npu usage?
+           0.854 not covered: npu efficiency?
+           0.840 not covered: supported npu ops?
+           0.832 not covered: How do I estimate how much current the board pulls when the NPU is busy?
+  rule     "not covered" 0.867 beats the best fact, 0.785, by 0.07 or more: say so
+My manual doesn't cover monitoring NPU usage.
+```
+
+A request like "Set channel three to two volts" has to pass two checks: plain
+rules spot the request in your words, and its action card has to score close to
+the best card.
+
+---
+
+## Step 8 — How the model got onto the NPU
+
+Synaptics did the hard part, and step 1 downloaded the result. They took
+Google's model, fixed its input at 128 tokens, shrank its weights to 8 bits, and
+compiled it into a `.vmfb` file, a program for this NPU. They compared its
+numbers with the original model's and got 0.997, where 1 is identical.
+
+We use only the text part of the model, which has 270 million parameters. It
+comes in two halves:
+
+| File | Size | Used by | What it is |
+|---|---|---|---|
+| `tokenizer.json` | 32 MB | CPU | The list that cuts text into tokens |
+| `token_embeddings.npy` | 268 MB | CPU | The first half: 512 numbers for each of the 262,144 tokens. It stays on the SD card, and only the rows for your words are read |
+| `text_body_s128.vmfb` | 165 MB | NPU | The second half: the 24 layers, compiled for 128 tokens |
+| `config.json`, `embeddinggemma2_manifest.json` | 7 KB | CPU | Sizes and settings |
+
+Synaptics measured 0.39 s per text on the NPU. The same model on the board's two
+CPU cores took 4.8 s.
+
+Loading it and running it comes down to three calls. This is
+[`embed.py`](../ask-the-board/embed.py), shortened:
+
+```python
+# 1. load the whole file into memory
+net = VMFBInferenceRunner("text_body_s128.vmfb", function="main",
+                          load_model_to_mem=True, device_outputs=True)
+# 2. copy the inputs to where the NPU can read them
+tokens, mask = [net.allocate_device_array(a.astype(bfloat16)) for a in (tokens, mask)]
+# 3. run it, and copy the result back
+out = net.infer([tokens, mask])[0].to_host()
+```
+
+`mask` marks which of the 128 places are empty. While it starts, the chat also
+runs the model once on zeros. That maps it into the NPU, so your first question
+isn't the slow one.
+
+Two things went wrong on the way (torq-runtime 2.3.1):
+
+- **Synaptics' own demo of this model stopped with `failed to writeXram()`.** It
+  hands the NPU an ordinary NumPy array. The input has to be copied over first
+  (2 above).
+- **Loading the file lazily, or switching the runtime to its CPU memory
+  allocator, hung the NPU** until we rebooted the board. Load the whole file
+  into memory (1 above) and leave the allocator alone.
+
+---
+
+## Step 9 — Where the cards came from, and how to add yours
+
+We didn't train anything. A large language model did help, but ahead of time and
+not on the board:
+
+1. **The manual.** Claude condensed this repository's walkthroughs, the READMEs
+   of Synaptics' examples and a few things we measured on the board into about
+   3,000 words.
+2. **The cards.** From that manual, Claude wrote cards with one answer and a few
+   ways to ask for it. This is one of them:
+
+   ```json
+   {"id": "c141", "sec": "Wi-Fi and SSH", "q": ["How do I set a root password?", "change password", "The board has no password, how do I secure it?"], "a": "Root on the Coralboard SL has no password, so set one with `passwd`."}
+   ```
+
+3. **The numbers.** `embed.py` put each way to ask through the model on the NPU,
+   together with its answer, and saved the result. For the second one above, the
+   model read this:
+
+   ```
+   title: Wi-Fi and SSH | text: change password Root on the Coralboard SL has no password, so set one with `passwd`.
+   ```
+
+| Kind of card | Cards | Ways to ask |
+|---|---|---|
+| Answers | 296 | 891 |
+| Questions the manual doesn't cover | 167 | 501 |
+| Actions | 5 | 67 |
+| **Total** | **468** | **1,459** |
+
+At 0.4 s each, all 1,459 take about 10 minutes on the board. That's why they
+come ready-made in the `.npz` files.
+
+**Teach it something new.** Pick a fact only you know. Ours is the oscilloscope
+on the bench. Before:
+
+```
+> Which oscilloscope is this?
+I don't know. That isn't covered in my manual.
+```
+
+Leave the chat, write a card, and turn it into numbers:
+
+**Board:**
+
+```bash
+cat > my_cards.jsonl <<'EOF'
+{"id": "m1", "sec": "My bench", "q": ["Which oscilloscope do I have?", "my scope", "What's the oscilloscope on this bench?"], "a": "Your oscilloscope is a Rigol MSO5074."}
+EOF
+```
+
+```bash
+/home/root/sl2610-examples/.venv/bin/python embed.py my_cards.jsonl my_cards.npz
+```
+
+```
+…
+load 6.0 s, 3 texts, median 406 ms, max tokens 31, truncated 0
+```
+
+Start the chat and ask again. Your question doesn't have to match the card word
+for word:
+
+```
+> Which oscilloscope is this?
+Your oscilloscope is a Rigol MSO5074.
+
+> What's on my bench?
+Your oscilloscope is a Rigol MSO5074.
+```
+
+That's all it takes: one line of text and about 13 seconds. Run `embed.py` again
+after every change to the file. To make it forget, delete both `my_cards` files.
+
+"I don't know" isn't guaranteed, though. Before we added the card, "What scope am
+I using?" got an answer about a touchscreen. With the card, it gets the
+oscilloscope.
+
+---
+
 ## How good is it?
 
-Two sets of questions it had never seen, written from the manual and scored
-once, on 2026-12-15:
+The three limits in the rule (0.74, 0.07 and 0.02) were picked on questions we
+had already used. Then we froze everything and tested it on two new sets written
+from the manual, each scored once, on 2026-12-15:
 
 | Test | Right |
 |---|---|
@@ -274,7 +485,22 @@ The weak spot is admitting it doesn't know: 12 of 40 uncovered questions got a
 nearby fact instead. Since then it got a "What can you do?" card, two
 corrected cards about the camera's dark, green picture, and fixes to how it
 reads numbers ("three point three volts"). The table is from before those
-changes.
+changes. Claude wrote the test questions as well as the cards, so real people's
+questions may score lower.
+
+The first version did use a language model: keyword search found a section of
+the manual, and a small chat model (SmolLM2, 360 million parameters) wrote the
+answer. Both versions got the same 89 new questions, before most of the "not
+covered" cards were added:
+
+| Version | Right | Time per answer |
+|---|---|---|
+| Keyword search and a chat model | 38% | about 5 s |
+| EmbeddingGemma on the NPU and quoted cards | 74% | 0.4 s |
+
+The search made part of the difference. The manual answers 74 of those
+questions. EmbeddingGemma's closest card came from the right section for 70 of
+them; keyword search found the right section for 53.
 
 ---
 
