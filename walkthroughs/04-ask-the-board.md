@@ -1,22 +1,21 @@
 # Walkthrough 4 — Ask the board
 
-Every device ships with a manual nobody reads. Here the board is its own
-manual: type a question about it and it answers, or ask it to do something and
-it runs its own demo. It says "the manual doesn't cover that" instead of
-making something up, and nothing leaves the board.
+Every device ships with a manual nobody reads. Here the Coralboard SL, a small
+computer on one board, is its own manual: type a question about it and it
+answers, or ask it to do something and it runs its own demo. It says "the manual
+doesn't cover that" instead of making something up, and nothing leaves the board.
 
-No LLM writes the answers. A small model on the NPU finds the right one in the
-manual, and the chat quotes it. How we made that manual comes first. Steps 1 to
-6 are the demo. Steps 7 to 9 look inside it and add a fact of your own.
+It isn't a chatbot. The answers were written ahead of time, on flash cards, and a
+small AI on the board picks the right card. How we made the cards comes first.
+Steps 1 to 6 are the demo. Steps 7 to 9 show how it works inside and let you add
+a card of your own.
 
 ```mermaid
 flowchart LR
-    T[You type] --> E[EmbeddingGemma<br/>turns it into numbers · NPU · 0.4 s]
-    E --> M{Best match among<br/>about 470 cards}
-    M -->|a fact card| A[Quote its answer<br/>word for word]
-    M -->|a 'not covered' card| N[Say the manual<br/>doesn't cover it]
-    M -->|an action card| R[Read the settings<br/>with plain rules]
-    R --> D[Run it: status, classify,<br/>detect, set or read the DAC]
+    T[You ask something] --> M{The AI finds<br/>the closest card}
+    M -->|it has an answer| A[The board shows you<br/>that answer]
+    M -->|it's something to do| R[The board does it:<br/>looks through its camera,<br/>checks its temperature]
+    M -->|it says 'not covered',<br/>or no card is close| N[The board says it isn't<br/>in the manual]
 ```
 
 Every block of output is real, captured on the board on 2026-12-21 and
@@ -33,82 +32,70 @@ object detection) and [walkthrough 3](03-voice-dac.md) (the DAC7578 on
 
 ## How we made it
 
-The model on the NPU is an **embedding model**. It can't write a word. You give
-it a text and it gives back 768 numbers, called an embedding. Texts that mean
-similar things get similar numbers, so the board can find the card that's
-closest to your question.
+There's nothing to do in this part. Step 1 copies the result to the board.
 
-There's nothing to do in this part: step 1 copies the results to the board.
+### We cut the manual into flash cards
 
-### 1. Google trained the model
+What there is to know about this board was scattered: our earlier walkthroughs,
+the instructions for Synaptics' demos, and things we measured ourselves. We had
+Claude, an AI assistant, boil all of it down to a 3,000-word manual, and then
+turn that manual into 468 flash cards. Claude did that once, ahead of time. It
+isn't on the board.
 
-[EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) started as a
-Gemma 4 language model. Google changed it to read a whole text at once and give
-back numbers instead of writing. Then they trained it on pairs that belong
-together, such as a question and its answer, in many languages:
+The front of a card has a few ways to ask something. The back has the answer:
 
-- **First it mostly copied a bigger model.** It learned to match the numbers
-  that Gemini Embedding 2 gives for the same texts.
-- **Then it learned from the pairs themselves.** The numbers of texts that
-  belong together were pulled closer, and the others were pushed apart.
+| Front | Back |
+|---|---|
+| What does the green light on the Coralboard SL mean?<br>green led<br>How can I tell if the board has power? | A green light on the Coralboard SL means power. |
 
-In total it went through about 2.9 trillion tokens: pieces of words, but also of
-pictures, sound and video, which we don't use. The details are in
-[Google's report](https://arxiv.org/abs/2610.37364).
+296 cards have an answer on the back, like this one. Another 167 are for
+questions our manual can't answer, so the board can say so. The last 5 are for
+things the board can do, such as looking through its camera.
 
-### 2. Synaptics put it on the NPU
+### An AI put the cards on a map
 
-They shrank the model and compiled it for this chip. Step 8 shows how.
+You won't use the exact words on a card, so the board has to work out what you
+mean. That takes AI, but not the kind you chat with. This one can't write a word.
+It has one skill: give it a sentence, and it finds the spot on a map where that
+sentence belongs. Sentences that mean similar things land close together.
 
-### 3. We gave it our manual
+We gave it every card and saved the spot where each one landed. This is a
+flattened sketch of the real map, with a dot for each of the 296 answer cards:
 
-This isn't training, because the model stays as it is. We gave it text and saved
-the numbers it gave back:
+![A map of dots. The Wi-Fi cards sit together, and so do the cards about plugs, power and lights, and the cards about recognizing faces. A star marks a question, right next to the card that answers it](images/04-card-map.svg)
 
-1. **The manual.** Claude condensed this repository's walkthroughs, the READMEs
-   of Synaptics' examples and a few things we measured on the board into about
-   3,000 words.
-2. **The cards.** From that manual, Claude wrote cards with one answer and a few
-   ways to ask for it. This is one of them:
+Most cards landed next to others on the same subject. See the orange dot by the
+Wi-Fi cards? That card is about the slot the Wi-Fi module plugs into, so it
+landed between the two groups.
 
-   ```json
-   {"id": "c141", "sec": "Wi-Fi and SSH", "q": ["How do I set a root password?", "change password", "The board has no password, how do I secure it?"], "a": "Root on the Coralboard SL has no password, so set one with `passwd`."}
-   ```
+### Your question goes on the same map
 
-3. **The numbers.** `embed.py` gave the model each way to ask, together with its
-   answer, and saved what came back. In step 9 you do the same with a card of
-   your own. For the second way to ask above:
+When you ask something, the AI finds the spot for your question too, and the
+board answers with the closest card.
 
-   ```
-   in   title: Wi-Fi and SSH | text: change password Root on the Coralboard SL has no password, so set one with `passwd`.
-   out  768 numbers: +0.002 +0.035 +0.034 -0.059 +0.020 +0.013 ...
-   ```
+The star is a real example: "How do I know if it's getting power?" Nobody wrote
+that question on a card. But it means about the same as "How can I tell if the
+board has power?", so the star landed right next to that card, and the board
+answered "A green light on the Coralboard SL means power."
 
-| Kind of card | Cards | Ways to ask |
-|---|---|---|
-| Answers | 296 | 891 |
-| Questions the manual doesn't cover | 167 | 501 |
-| Actions | 5 | 67 |
-| **Total** | **468** | **1,459** |
+If no card is close enough, the board says "I don't know. That isn't covered in
+my manual."
 
-At 0.4 s each, all 1,459 take about 10 minutes on the board, so they come
-ready-made: the cards in the `.jsonl` files, their numbers in the `.npz` files.
-Claude, a large language model, only helped ahead of time. It isn't on the board.
+### Who made the AI
 
-When you type a message, the board gives that to the same model and picks the
-card whose numbers are closest:
+Google did. It's called
+[EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), and it
+learned its map from a huge amount of text, pictures, sound and video: about 2.9
+trillion small pieces. It first learned by copying a bigger Google AI. Then it
+practiced on things that belong together, such as a question and its answer,
+until matching things sat close together and unrelated things far apart.
 
-```mermaid
-flowchart LR
-    subgraph once ["Once, ahead of time: we did this"]
-        W[Our manual,<br/>3,000 words] --> C[468 cards,<br/>1,459 ways to ask] --> E1[EmbeddingGemma<br/>on the NPU] --> F[768 numbers each,<br/>saved in .npz files]
-    end
-    subgraph each ["Every message: the board does this"]
-        T[You type] --> E2[EmbeddingGemma<br/>on the NPU] --> V[768 numbers]
-    end
-    F --> S{Which card<br/>is closest?}
-    V --> S
-```
+Synaptics, who make the board's chip, shrank it to fit the board. It runs on a
+part of the chip made just for AI, called the NPU.
+
+We didn't train anything. Google had already drawn the map, and we only put our
+cards on it. That's why teaching the board something new takes seconds. You'll do
+it in step 9.
 
 ---
 
@@ -123,7 +110,7 @@ The code is in [`ask-the-board/`](../ask-the-board/):
 | [`cardsearch.py`](../ask-the-board/cardsearch.py) | Finds the closest card, then quotes it, says "not covered", or runs an action |
 | [`actions.py`](../ask-the-board/actions.py) | The five things it can do: status, classify, detect, set the DAC, read the DAC |
 | [`cloud.py`](../ask-the-board/cloud.py) | The optional "ask the cloud" (see step 2) |
-| `*.jsonl`, `*.npz` | Our 468 cards, and the numbers the model gave back for them |
+| `*.jsonl`, `*.npz` | Our 468 cards, and their spots on the map |
 
 It reuses what's already on the board: the Python environment and the picture
 demos from walkthroughs 1 and 2, and `dac.py` from walkthrough 3.
@@ -347,8 +334,9 @@ board's I2C pins.
 
 ## Step 7 — Look inside an answer
 
-Your message goes through the same model as our cards did. To watch it work,
-leave the chat with Ctrl-D and start it again with `--explain`:
+Now the numbers behind the map. Each spot is really a list of 768 numbers, which
+engineers call an **embedding**. Leave the chat with Ctrl-D and start it again
+with `--explain`:
 
 **Board:**
 
@@ -381,8 +369,8 @@ Root on the Coralboard SL has no password, so set one with `passwd`. You log in 
 | `text` | The chat puts a label in front. The model expects one label on questions and another on documents | CPU |
 | `tokens` | The text is cut into pieces from a fixed list of 262,144, and each piece is swapped for its 512 numbers from a table. `▁` is a space; `<bos>` and `<eos>` mark the start and the end | CPU |
 | `NPU` | 24 layers work on all the pieces together, so each one picks up meaning from the words around it. There are always 128 places; the empty ones are ignored | NPU |
-| `vector` | The pieces are averaged into one list of 768 numbers and scaled to length 1 | CPU |
-| `closest` | That list is compared with each of the 1,459 saved ones: multiply number by number and add it all up (a dot product). The higher the score, the closer the meaning; 1 is a perfect match. All of them together take about 7 ms | CPU |
+| `vector` | The pieces are averaged into one list of 768 numbers and scaled to length 1. That's your question's spot on the map | CPU |
+| `closest` | That list is compared with the 1,459 saved ones, one for each way to ask on our cards: multiply number by number and add it all up (a dot product). The higher the score, the closer the meaning; 1 is a perfect match. All of them together take about 7 ms | CPU |
 | `rule` | Plain code decides. Best score under 0.74: "I don't know". A "not covered" card has to beat the best fact by 0.07. A second fact within 0.02 of the best is quoted too | CPU |
 
 It also shows why step 4's question about the NPU went wrong:
@@ -406,8 +394,13 @@ the best card.
 
 ## Step 8 — How the model got onto the NPU
 
-Synaptics did the hard part, and step 1 downloaded the result. They took
-Google's model, fixed its input at 128 tokens, shrank its weights to 8 bits, and
+Google built EmbeddingGemma 2 from one of its language models, Gemma 4. They
+changed it to read a whole text at once and give back numbers instead of writing,
+then trained it as described at the start. The details are in
+[Google's report](https://arxiv.org/abs/2610.37364).
+
+Synaptics did the rest, and step 1 downloaded the result. They took Google's
+model, fixed its input at 128 tokens, shrank its weights to 8 bits, and
 compiled it into a `.vmfb` file, a program for this NPU. They compared its
 numbers with the original model's and got 0.997, where 1 is identical.
 
@@ -454,8 +447,8 @@ Two things went wrong on the way (torq-runtime 2.3.1):
 
 ## Step 9 — Add your own card
 
-Now give the model a text of your own, the way we gave it our manual. Pick a
-fact only you know. Ours is the oscilloscope on the bench. Before:
+Put a card of your own on the map. Pick a fact only you know. Ours is the
+oscilloscope on the bench. Before:
 
 ```
 > Which oscilloscope is this?
@@ -480,6 +473,18 @@ EOF
 …
 load 6.0 s, 3 texts, median 406 ms, max tokens 31, truncated 0
 ```
+
+That did for your card what we did for ours. The model reads each way to ask
+together with the answer, and `embed.py` saves the 768 numbers it gives back. This
+is the green-light card from the start going through:
+
+```
+in   title: Connectors, power and status lights | text: How can I tell if the board has power? A green light on the Coralboard SL means power.
+out  768 numbers: -0.004 -0.014 +0.022 -0.039 +0.000 -0.025 ...
+```
+
+Our 468 cards have 1,459 ways to ask, which take about 10 minutes, so they come
+ready-made.
 
 Start the chat and ask again. Your question doesn't have to match the card word
 for word:
