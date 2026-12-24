@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 320" width="920" height="320" font-family="Helvetica, Arial, sans-serif">
+<title>How the board answers</title>
+<desc>You ask something. The AI finds the closest card. If it has an answer, the board shows you that answer. If it's something to do, the board does it: looks through its camera, checks its temperature. If it says 'not covered', or no card is close, the board says it isn't in the manual.</desc>
+<rect width="920" height="320" fill="#ffffff"/>
+<g fill="#f4f5f7" stroke="#8a9099" stroke-width="1.5">
+<rect x="14" y="126" width="150" height="68" rx="6"/>
+<rect x="212" y="118" width="176" height="84" rx="6" fill="#ffffff" stroke="#191919" stroke-width="2.5"/>
+<rect x="652" y="14" width="254" height="68" rx="6"/>
+<rect x="652" y="112" width="254" height="96" rx="6"/>
+<rect x="652" y="238" width="254" height="68" rx="6"/>
+</g>
+<g fill="none" stroke="#191919" stroke-width="1.5">
+<path d="M164 160 H203"/>
+<path d="M388 160 H643"/>
+<path d="M420 160 V54 Q420 48 426 48 H643"/>
+<path d="M420 160 V266 Q420 272 426 272 H643"/>
+</g>
+<g fill="#191919">
+<path d="M212 160 l-11 -5 v10 z"/>
+<path d="M652 48 l-11 -5 v10 z"/>
+<path d="M652 160 l-11 -5 v10 z"/>
+<path d="M652 272 l-11 -5 v10 z"/>
+</g>
+<g fill="#191919" font-size="18" text-anchor="middle">
+<text x="89" y="155">You ask</text>
+<text x="89" y="177">something</text>
+<text x="300" y="155" font-weight="bold">The AI finds</text>
+<text x="300" y="177" font-weight="bold">the closest card</text>
+<text x="779" y="43">The board shows you</text>
+<text x="779" y="65">that answer</text>
+<text x="779" y="144">The board does it:</text>
+<text x="779" y="166">looks through its camera,</text>
+<text x="779" y="188">checks its temperature</text>
+<text x="779" y="267">The board says it isn't</text>
+<text x="779" y="289">in the manual</text>
+</g>
+<g fill="#4a4a4a" font-size="16" text-anchor="middle">
+<text x="532" y="39">it has an answer</text>
+<text x="532" y="151">it's something to do</text>
+<text x="532" y="263">it says 'not covered',</text>
+<text x="532" y="291">or no card is close</text>
+</g>
+</svg>

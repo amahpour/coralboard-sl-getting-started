@@ -10,13 +10,7 @@ small AI on the board picks the right card. How we made the cards comes first.
 Steps 1 to 6 are the demo. Steps 7 to 9 show how it works inside and let you add
 a card of your own.
 
-```mermaid
-flowchart LR
-    T[You ask something] --> M{The AI finds<br/>the closest card}
-    M -->|it has an answer| A[The board shows you<br/>that answer]
-    M -->|it's something to do| R[The board does it:<br/>looks through its camera,<br/>checks its temperature]
-    M -->|it says 'not covered',<br/>or no card is close| N[The board says it isn't<br/>in the manual]
-```
+![You ask something, and the AI finds the closest card. If it has an answer, the board shows you that answer. If it's something to do, the board does it. If it says 'not covered', or no card is close, the board says it isn't in the manual](images/04-how-it-answers.svg)
 
 Every block of output is real, captured on the board on 2026-12-21 and
 2026-12-23. Long outputs are trimmed where marked with `…`.
