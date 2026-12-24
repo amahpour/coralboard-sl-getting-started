@@ -6,8 +6,8 @@ it runs its own demo. It says "the manual doesn't cover that" instead of
 making something up, and nothing leaves the board.
 
 No LLM writes the answers. A small model on the NPU finds the right one in the
-manual, and the chat quotes it. Steps 1 to 6 are the demo; steps 7 to 9 show how
-it works and how it was made.
+manual, and the chat quotes it. How we made that manual comes first. Steps 1 to
+6 are the demo. Steps 7 to 9 look inside it and add a fact of your own.
 
 ```mermaid
 flowchart LR
@@ -31,6 +31,87 @@ object detection) and [walkthrough 3](03-voice-dac.md) (the DAC7578 on
 
 ---
 
+## How we made it
+
+The model on the NPU is an **embedding model**. It can't write a word. You give
+it a text and it gives back 768 numbers, called an embedding. Texts that mean
+similar things get similar numbers, so the board can find the card that's
+closest to your question.
+
+There's nothing to do in this part: step 1 copies the results to the board.
+
+### 1. Google trained the model
+
+[EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) started as a
+Gemma 4 language model. Google changed it to read a whole text at once and give
+back numbers instead of writing. Then they trained it on pairs that belong
+together, such as a question and its answer, in many languages:
+
+- **First it mostly copied a bigger model.** It learned to match the numbers
+  that Gemini Embedding 2 gives for the same texts.
+- **Then it learned from the pairs themselves.** The numbers of texts that
+  belong together were pulled closer, and the others were pushed apart.
+
+In total it went through about 2.9 trillion tokens: pieces of words, but also of
+pictures, sound and video, which we don't use. The details are in
+[Google's report](https://arxiv.org/abs/2610.37364).
+
+### 2. Synaptics put it on the NPU
+
+They shrank the model and compiled it for this chip. Step 8 shows how.
+
+### 3. We gave it our manual
+
+This isn't training, because the model stays as it is. We gave it text and saved
+the numbers it gave back:
+
+1. **The manual.** Claude condensed this repository's walkthroughs, the READMEs
+   of Synaptics' examples and a few things we measured on the board into about
+   3,000 words.
+2. **The cards.** From that manual, Claude wrote cards with one answer and a few
+   ways to ask for it. This is one of them:
+
+   ```json
+   {"id": "c141", "sec": "Wi-Fi and SSH", "q": ["How do I set a root password?", "change password", "The board has no password, how do I secure it?"], "a": "Root on the Coralboard SL has no password, so set one with `passwd`."}
+   ```
+
+3. **The numbers.** `embed.py` gave the model each way to ask, together with its
+   answer, and saved what came back. In step 9 you do the same with a card of
+   your own. For the second way to ask above:
+
+   ```
+   in   title: Wi-Fi and SSH | text: change password Root on the Coralboard SL has no password, so set one with `passwd`.
+   out  768 numbers: +0.002 +0.035 +0.034 -0.059 +0.020 +0.013 ...
+   ```
+
+| Kind of card | Cards | Ways to ask |
+|---|---|---|
+| Answers | 296 | 891 |
+| Questions the manual doesn't cover | 167 | 501 |
+| Actions | 5 | 67 |
+| **Total** | **468** | **1,459** |
+
+At 0.4 s each, all 1,459 take about 10 minutes on the board, so they come
+ready-made: the cards in the `.jsonl` files, their numbers in the `.npz` files.
+Claude, a large language model, only helped ahead of time. It isn't on the board.
+
+When you type a message, the board gives that to the same model and picks the
+card whose numbers are closest:
+
+```mermaid
+flowchart LR
+    subgraph once ["Once, ahead of time: we did this"]
+        W[Our manual,<br/>3,000 words] --> C[468 cards,<br/>1,459 ways to ask] --> E1[EmbeddingGemma<br/>on the NPU] --> F[768 numbers each,<br/>saved in .npz files]
+    end
+    subgraph each ["Every message: the board does this"]
+        T[You type] --> E2[EmbeddingGemma<br/>on the NPU] --> V[768 numbers]
+    end
+    F --> S{Which card<br/>is closest?}
+    V --> S
+```
+
+---
+
 ## Step 1 — Copy it to the board
 
 The code is in [`ask-the-board/`](../ask-the-board/):
@@ -42,7 +123,7 @@ The code is in [`ask-the-board/`](../ask-the-board/):
 | [`cardsearch.py`](../ask-the-board/cardsearch.py) | Finds the closest card, then quotes it, says "not covered", or runs an action |
 | [`actions.py`](../ask-the-board/actions.py) | The five things it can do: status, classify, detect, set the DAC, read the DAC |
 | [`cloud.py`](../ask-the-board/cloud.py) | The optional "ask the cloud" (see step 2) |
-| `*.jsonl`, `*.npz` | The 468 cards, and the same cards as numbers |
+| `*.jsonl`, `*.npz` | Our 468 cards, and the numbers the model gave back for them |
 
 It reuses what's already on the board: the Python environment and the picture
 demos from walkthroughs 1 and 2, and `dac.py` from walkthrough 3.
@@ -266,25 +347,8 @@ board's I2C pins.
 
 ## Step 7 — Look inside an answer
 
-The model on the NPU is an **embedding model**. It can't write a word. It reads
-a text and gives back 768 numbers, called an embedding, and texts that mean
-similar things get similar numbers. We ran it once over every card and saved the
-numbers. When you type a message, it does the same to your message, and the chat
-picks the card whose numbers are closest:
-
-```mermaid
-flowchart LR
-    subgraph each [Every message]
-        T[You type] --> E2[EmbeddingGemma<br/>on the NPU] --> V[768 numbers] --> S{Which card<br/>is closest?}
-    end
-    subgraph once [Once, ahead of time]
-        C[468 cards,<br/>1,459 ways to ask] --> E1[EmbeddingGemma<br/>on the NPU] --> F[768 numbers each,<br/>saved in .npz files]
-    end
-    F --> S
-```
-
-To watch it work, leave the chat with Ctrl-D and start it again with
-`--explain`:
+Your message goes through the same model as our cards did. To watch it work,
+leave the chat with Ctrl-D and start it again with `--explain`:
 
 **Board:**
 
@@ -388,41 +452,10 @@ Two things went wrong on the way (torq-runtime 2.3.1):
 
 ---
 
-## Step 9 — Where the cards came from, and how to add yours
+## Step 9 — Add your own card
 
-We didn't train anything. A large language model did help, but ahead of time and
-not on the board:
-
-1. **The manual.** Claude condensed this repository's walkthroughs, the READMEs
-   of Synaptics' examples and a few things we measured on the board into about
-   3,000 words.
-2. **The cards.** From that manual, Claude wrote cards with one answer and a few
-   ways to ask for it. This is one of them:
-
-   ```json
-   {"id": "c141", "sec": "Wi-Fi and SSH", "q": ["How do I set a root password?", "change password", "The board has no password, how do I secure it?"], "a": "Root on the Coralboard SL has no password, so set one with `passwd`."}
-   ```
-
-3. **The numbers.** `embed.py` put each way to ask through the model on the NPU,
-   together with its answer, and saved the result. For the second one above, the
-   model read this:
-
-   ```
-   title: Wi-Fi and SSH | text: change password Root on the Coralboard SL has no password, so set one with `passwd`.
-   ```
-
-| Kind of card | Cards | Ways to ask |
-|---|---|---|
-| Answers | 296 | 891 |
-| Questions the manual doesn't cover | 167 | 501 |
-| Actions | 5 | 67 |
-| **Total** | **468** | **1,459** |
-
-At 0.4 s each, all 1,459 take about 10 minutes on the board. That's why they
-come ready-made in the `.npz` files.
-
-**Teach it something new.** Pick a fact only you know. Ours is the oscilloscope
-on the bench. Before:
+Now give the model a text of your own, the way we gave it our manual. Pick a
+fact only you know. Ours is the oscilloscope on the bench. Before:
 
 ```
 > Which oscilloscope is this?
@@ -510,8 +543,9 @@ them; keyword search found the right section for 53.
   Coralboard's NPU" finds the answer; "your NPU" doesn't.
 - **The camera needs a known object and light.** See step 5.
 - **"Read back" is the DAC's setting, not the voltage on the pin.** The board
-  can't measure the pin. When our scope showed 1.1 V for a 2 V setting, the
-  setting was right and the connection to that output was bad. Moving the probe
-  to another output fixed it.
+  can't measure the pin. Our scope once showed 1.4 V for a 2 V setting. The
+  setting was right; a contact between the breakout and the probe was loose. If
+  yours reads low, press the breakout and its jumper wires firmly into the
+  breadboard.
 - **Leave the chat before unplugging anything.** Ctrl-D quits; then shut the
   board down with `adb shell poweroff`.
